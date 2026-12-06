@@ -173,6 +173,15 @@
   .shard{position:fixed;z-index:44;width:9px;height:9px;border-radius:50%;pointer-events:none}
   .wishwall{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;max-width:560px;margin:20px auto 0;position:relative;z-index:4}
   .chip{background:rgba(255,246,236,.12);border:1px solid rgba(244,185,66,.5);border-radius:30px;padding:8px 16px;font-size:.95rem;animation:fadeIn .6s ease}
+  /* stop pull to refresh, and let the cake take swipes */
+  html,body{overscroll-behavior-y:none}
+  .cakearea{touch-action:none}
+  /* candle tap guidance */
+  .tapHint{position:absolute;font-size:34px;pointer-events:none;z-index:6;transform:translateX(-50%);animation:tapBob 1s ease-in-out infinite;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45));transition:left .35s ease}
+  @keyframes tapBob{0%,100%{transform:translate(-50%,0)}50%{transform:translate(-50%,-12px) scale(.9)}}
+  .candle::after{content:'';position:absolute;left:-12px;right:-12px;top:-30px;bottom:-6px}
+  .candle.next .flame{box-shadow:0 0 30px 8px #ffb52e}
+  .candleTip{font-size:.95rem;color:var(--gold);margin-top:8px;min-height:1.4em}
   canvas#confetti{position:fixed;inset:0;pointer-events:none;z-index:50}
   .fade{animation:fadeIn 1.2s ease}
   @keyframes fadeIn{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
@@ -221,10 +230,12 @@
 <!-- 5. Cake -->
 <section id="s5" class="hidden">
   <h2 class="script fade" id="cakeTitle">Make a wish</h2>
-  <p class="sub" id="cakeSub">Close your eyes, make a wish, then tap each candle to blow it out</p>
+  <p class="sub" id="cakeSub">Close your eyes and make a wish 🙏</p>
+  <p class="candleTip" id="candleTip">Now tap each candle 🕯️ to blow it out</p>
   <div class="cakearea">
     <div class="knife" id="knife"><div class="handle"></div><div class="blade"></div></div>
     <div class="candles" id="candles"></div>
+    <div class="tapHint" id="tapHint">👆</div>
     <div class="cakewrap" id="cakeWrap">
       <div class="half L"><div class="icing"></div><div class="tier t2"></div><div class="tier t1"><span class="cakename"></span></div></div>
       <div class="half R"><div class="icing"></div><div class="tier t2"></div><div class="tier t1"><span class="cakename"></span></div></div>
@@ -294,7 +305,7 @@
   <h2 class="script fade">Our moments</h2>
   <p class="sub">A few happy snapshots, with many more to come</p>
   <div class="gallery" id="gallery"></div>
-  <button class="btn" onclick="go('s5')">Time for cake 🎂</button>
+  <button class="btn" onclick="go('s5');setTimeout(placeHint,60)">Time for cake 🎂</button>
 </section>
 
 <!-- 7. Gift card -->
@@ -681,6 +692,19 @@ document.getElementById('env').addEventListener('click',function(){
 
 
 
+// pointing finger that moves to the next lit candle
+function placeHint(){
+  const hint=document.getElementById('tapHint'); if(!hint) return;
+  const all=[...document.querySelectorAll('#candles .candle')];
+  all.forEach(c=>c.classList.remove('next'));
+  const next=all.find(c=>!c.classList.contains('out'));
+  if(!next){ hint.style.display='none'; return; }
+  next.classList.add('next');
+  const ar=document.querySelector('.cakearea').getBoundingClientRect(), r=next.getBoundingClientRect();
+  hint.style.left=(r.left+r.width/2-ar.left)+'px';
+  hint.style.top=(r.bottom-ar.top+6)+'px';
+}
+addEventListener('resize',placeHint);
 // candles
 const candles=document.getElementById('candles'); let lit=5;
 for(let i=0;i<5;i++){
@@ -689,7 +713,10 @@ for(let i=0;i<5;i++){
   c.onclick=()=>{
     if(c.classList.contains('out'))return;
     c.classList.add('out');
-    if(--lit===0){setTimeout(readyToCut,600);}
+    try{ if(actx&&!muted) tone(N.C5*2,actx.currentTime,0.08,0.05,'sine'); }catch(e){}
+    lit--;
+    placeHint();
+    if(lit===0){setTimeout(readyToCut,600);}
   };
   candles.appendChild(c);
 }
@@ -758,10 +785,20 @@ function toggleMute(){
 
 document.querySelectorAll('.cakename').forEach(e=>e.textContent=HER_NAME);
 let cakeCut=false;
+// swiping down on the cake cuts it instead of scrolling or refreshing the page
+(function(){
+  const area=document.querySelector('.cakearea'); let y0=null;
+  area.addEventListener('touchmove',e=>{ e.preventDefault(); },{passive:false});
+  area.addEventListener('pointerdown',e=>{ y0=e.clientY; });
+  area.addEventListener('pointermove',e=>{ if(y0!==null && e.clientY-y0>25){ y0=null; cutCake(); } });
+  area.addEventListener('pointerup',()=>{ y0=null; });
+  area.addEventListener('pointercancel',()=>{ y0=null; });
+})();
 function readyToCut(){
   document.getElementById('candles').classList.add('gone');
+  document.getElementById('candleTip').textContent='';
   document.getElementById('cakeTitle').textContent='Now cut your cake!';
-  document.getElementById('cakeSub').textContent='Tap the knife or the cake to cut it 🔪';
+  document.getElementById('cakeSub').textContent='Tap the knife, or swipe down on the cake, to cut it 🔪';
   document.getElementById('knife').classList.add('show');
   document.getElementById('knife').onclick=cutCake;
   document.getElementById('cakeWrap').onclick=cutCake;
