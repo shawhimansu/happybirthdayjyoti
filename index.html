@@ -607,12 +607,35 @@ async function renderCardImage(){
   document.getElementById('cardImg').src=c.toDataURL('image/png');
   c.toBlob(b=>{cardBlob=b;},'image/png');
 }
+function saveHintShow(){
+  const hint=document.getElementById('saveHint');
+  hint.textContent='Press and hold the card image above and tap "Save to Photos" (or "Download image"), or just take a screenshot 📸';
+  hint.style.color='var(--gold)';
+}
 function saveCard(){
-  const btn=document.getElementById('saveBtn'), hint=document.getElementById('saveHint');
-  if(!dl||!cardBlob){ hint.textContent='Press and hold the card image above and tap "Save to Photos", or take a screenshot 📸'; hint.style.color='var(--gold)'; return; }
-  dl.save({filename:'Jyoti_Birthday_Gift_Card.png',data:cardBlob})
-    .then(()=>{btn.textContent='Saved ✓';})
-    .catch(()=>{ hint.textContent='Press and hold the card image above and tap "Save to Photos", or take a screenshot 📸'; hint.style.color='var(--gold)'; });
+  const btn=document.getElementById('saveBtn');
+  if(!cardBlob){ saveHintShow(); return; }
+  const name='Jyoti_Birthday_Gift_Card.png';
+  // 1) inside claude.ai
+  if(dl){ dl.save({filename:name,data:cardBlob}).then(()=>{btn.textContent='Saved ✓';}).catch(saveHintShow); return; }
+  // 2) phones: share sheet, where she can tap "Save Image" to put it in Photos / Gallery
+  try{
+    const file=new File([cardBlob],name,{type:'image/png'});
+    if(navigator.canShare && navigator.canShare({files:[file]})){
+      navigator.share({files:[file],title:'My birthday gift card'})
+        .then(()=>{btn.textContent='Saved ✓';})
+        .catch(err=>{ if(!err||err.name!=='AbortError') saveHintShow(); });
+      return;
+    }
+  }catch(e){}
+  // 3) computers and other browsers: normal download
+  try{
+    const url=URL.createObjectURL(cardBlob), a=document.createElement('a');
+    a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),4000);
+    btn.textContent='Downloaded ✓';
+  }catch(e){}
+  saveHintShow();
 }
 function copyCode(){
   const b=document.getElementById('copyBtn');
@@ -645,8 +668,15 @@ function go(id){
 document.getElementById('env').addEventListener('click',function(){
   if(this.classList.contains('open')) return;
   this.classList.add('open');
-  initAudio(); playSong(0.7);
-  setTimeout(()=>{go('s2');confetti(220);},900);
+  initAudio();
+  // start the song silently during the tap (phones require a tap), then
+  // unmute it from the very beginning once the envelope has opened
+  const a=document.getElementById('bgSong');
+  try{ a.muted=true; a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
+  setTimeout(()=>{
+    go('s2');confetti(220);
+    try{ a.currentTime=0; a.volume=1; a.muted=muted; if(a.paused){ const p=a.play(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){}
+  },900);
 });
 
 
@@ -716,9 +746,6 @@ function continueSong(){
 }
 function soundReady(){
   initAudio();
-  // unlock the song for mobile browsers during this tap
-  const a=document.getElementById('bgSong');
-  try{ a.muted=true; const p=a.play(); if(p&&p.then) p.then(()=>{a.pause();a.currentTime=0;a.muted=false;}).catch(()=>{a.muted=false;}); }catch(e){}
   try{ tone(N.C5,actx.currentTime,0.2,0.2,'triangle'); tone(N.G5,actx.currentTime+0.12,0.3,0.2,'triangle'); }catch(e){}
   go('s1');
 }
