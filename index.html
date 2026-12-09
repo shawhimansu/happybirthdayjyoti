@@ -680,14 +680,10 @@ document.getElementById('env').addEventListener('click',function(){
   if(this.classList.contains('open')) return;
   this.classList.add('open');
   initAudio();
-  // start the song silently during the tap (phones require a tap), then
-  // unmute it from the very beginning once the envelope has opened
-  const a=document.getElementById('bgSong');
-  try{ a.muted=true; a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); }catch(e){}
-  setTimeout(()=>{
-    go('s2');confetti(220);
-    try{ a.currentTime=0; a.volume=1; a.muted=muted; if(a.paused){ const p=a.play(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){}
-  },900);
+  // iPhone and iPad only allow sound that starts directly inside a tap,
+  // so the song starts right here as the envelope opens
+  startSongNow();
+  setTimeout(()=>{ go('s2');confetti(220); },900);
 });
 
 
@@ -771,6 +767,24 @@ function continueSong(){
   const a=document.getElementById('bgSong');
   try{ a.volume=1; a.muted=muted; if(a.paused){ if(a.ended) a.currentTime=0; const p=a.play(); if(p&&p.catch) p.catch(()=>{}); } }catch(e){}
 }
+function startSongNow(){
+  const a=document.getElementById('bgSong');
+  try{
+    a.muted=muted; a.volume=1;
+    const p=a.play();
+    if(p&&p.then) p.then(()=>hidePlayFallback()).catch(()=>showPlayFallback());
+  }catch(e){ showPlayFallback(); }
+}
+// if the browser still blocks the music, show a button she can tap
+function showPlayFallback(){
+  if(document.getElementById('playFallback')) return;
+  const b=document.createElement('button'); b.id='playFallback'; b.className='btn';
+  b.textContent='🎵 Tap here to play the music';
+  b.style.cssText='position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:70;margin:0';
+  b.onclick=()=>{ const a=document.getElementById('bgSong'); try{a.muted=false;muted=false;const p=a.play(); if(p&&p.then)p.then(hidePlayFallback).catch(()=>{});}catch(e){} };
+  document.body.appendChild(b);
+}
+function hidePlayFallback(){ const b=document.getElementById('playFallback'); if(b) b.remove(); }
 function soundReady(){
   initAudio();
   try{ tone(N.C5,actx.currentTime,0.2,0.2,'triangle'); tone(N.G5,actx.currentTime+0.12,0.3,0.2,'triangle'); }catch(e){}
